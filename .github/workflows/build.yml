@@ -22,10 +22,18 @@ jobs:
           path: .buildozer_global
           key: buildozer-global-${{ hashFiles('buildozer.spec') }}
 
-      - uses: actions/cache@v4
+      - name: Cache Buildozer directory
+        uses: actions/cache@v4
         with:
           path: .buildozer
-          key: ${{ runner.os }}-${{ steps.get-date.outputs.date }}-${{ hashFiles('buildozer.spec') }}
+          key: v3-${{ runner.os }}-${{ steps.get-date.outputs.date }}-${{ hashFiles('buildozer.spec') }}
+
+      - name: Pre-install Android build-tools
+        run: |
+          mkdir -p /home/runner/.buildozer/android/platform
+          cp -r /usr/local/lib/android/sdk /home/runner/.buildozer/android/platform/android-sdk
+          yes | /home/runner/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/home/runner/.buildozer/android/platform/android-sdk "build-tools;34.0.0" "platforms;android-34"
+        shell: bash
 
       - name: Build with Buildozer
         uses: digreatbrian/buildozer-action@v1
