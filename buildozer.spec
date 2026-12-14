@@ -37,7 +37,7 @@ version = 0.1
 
 # (list) Application requirements
 # comma separated e.g. requirements = sqlite3,kivy
-requirements = python3==3.11.9,hostpython3==3.11.9,kivy==2.1.0,kivymd==0.104.2,pillow
+requirements = python3==3.11.9,hostpython3==3.11.9,kivy==2.2.1,kivymd==0.104.2,pillow
 
 # (str) Custom source folders for requirements
 # Sets custom source for any requirements with recipes
@@ -168,3 +168,10 @@ android.accept_sdk_license = True
 
 # (str) Path to a custom blacklist file
 #android.blacklist_src =
+
+android.archs = arm64-v8a, armeabi-v7a
+android.allow_backup = True
+
+[buildozer]
+log_level = 2
+warn_on_root = 1
