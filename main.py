@@ -1,3 +1,6 @@
+import ast
+import operator
+
 # Importamos las piezas básicas de Kivy para construir nuestra aplicación
 from kivy.app import App
 # Importamos cajas invisibles que nos ayudan a ordenar las cosas una debajo de otra
@@ -15,6 +18,44 @@ from kivy.core.window import Window
 
 # Le damos un tamaño inicial a la ventana (ancho, alto) para que parezca un teléfono
 Window.size = (360, 640)
+
+
+OPERADORES_BINARIOS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+
+OPERADORES_UNITARIOS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+
+def evaluar_expresion(expresion):
+    """Evalua una expresion aritmetica sin ejecutar codigo arbitrario."""
+    if len(expresion) > 200:
+        raise ValueError("Expresion demasiado larga")
+
+    arbol = ast.parse(expresion, mode="eval")
+
+    def evaluar(nodo):
+        if isinstance(nodo, ast.Expression):
+            return evaluar(nodo.body)
+        if isinstance(nodo, ast.Constant):
+            if isinstance(nodo.value, (int, float)) and not isinstance(nodo.value, bool):
+                return nodo.value
+            raise ValueError("Solo se permiten numeros")
+        if isinstance(nodo, ast.BinOp) and type(nodo.op) in OPERADORES_BINARIOS:
+            izquierda = evaluar(nodo.left)
+            derecha = evaluar(nodo.right)
+            return OPERADORES_BINARIOS[type(nodo.op)](izquierda, derecha)
+        if isinstance(nodo, ast.UnaryOp) and type(nodo.op) in OPERADORES_UNITARIOS:
+            return OPERADORES_UNITARIOS[type(nodo.op)](evaluar(nodo.operand))
+        raise ValueError("Expresion no permitida")
+
+    return evaluar(arbol)
 
 
 # Creamos la estructura principal de nuestra calculadora
@@ -162,16 +203,16 @@ class CalculadoraConHistorial(BoxLayout):
 
         # Si presionaste "=", hacemos el cálculo matemático
         elif tecla == "=":
-            # Usamos un bloque de seguridad por si alguien escribe algo sin sentido (como "5++2")
             try:
-                # Calculamos el resultado de la operación escrita en pantalla
-                resultado = str(eval(texto_actual))
+                resultado_numero = evaluar_expresion(texto_actual)
+                if isinstance(resultado_numero, float) and resultado_numero.is_integer():
+                    resultado_numero = int(resultado_numero)
+                resultado = str(resultado_numero)
                 # Anotamos la operación y su resultado en la sección del historial
                 self.texto_historial.text += f"{texto_actual} = {resultado}\n"
                 # Mostramos el resultado final en la pantalla grande
                 self.pantalla.text = resultado
-            # Si hubo algún error matemático (como dividir entre cero), avisamos en pantalla
-            except Exception:
+            except (ArithmeticError, RecursionError, SyntaxError, ValueError, TypeError):
                 self.pantalla.text = "Error"
 
         # Si presionaste cualquier número o signo (+, -, *, /)
@@ -183,6 +224,9 @@ class CalculadoraConHistorial(BoxLayout):
                     self.pantalla.text = tecla
             # Si ya había números escritos, simplemente pegamos el nuevo al final
             else:
+                if tecla in ["+", "-", "*", "/", "."]:
+                    if texto_actual[-1] in ["+", "-", "*", "/", "."]:
+                        return
                 self.pantalla.text += tecla
 
 
