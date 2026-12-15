@@ -25,13 +25,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .buildozer_global
-          key: buildozer-global-v2-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-global-v3-${{ hashFiles('buildozer.spec') }}
 
       - name: Cache Buildozer directory
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: v5-${{ runner.os }}-${{ steps.get-date.outputs.date }}-${{ hashFiles('buildozer.spec') }}
+          key: v6-${{ runner.os }}-${{ steps.get-date.outputs.date }}-${{ hashFiles('buildozer.spec') }}
 
       - name: Pre-install Android build-tools
         run: |
