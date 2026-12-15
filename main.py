@@ -13,13 +13,19 @@ from kivy.uix.button import Button
 from kivy.uix.label import Label
 # Importamos un contenedor especial que permite deslizar hacia arriba y abajo si hay mucho texto
 from kivy.uix.scrollview import ScrollView
-# Importamos una herramienta para darle tamaño fijo a la ventana en la computadora
+# Importamos una herramienta para detectar si estamos en celular o computadora
+from kivy.utils import platform
+# Importamos las medidas inteligentes (dp para espacios y sp para letras) que se adaptan a cualquier pantalla Android
+from kivy.metrics import dp, sp
+# Importamos la ventana para configurar el tamaño solo si probamos en computadora
 from kivy.core.window import Window
 
-# Le damos un tamaño inicial a la ventana (ancho, alto) para que parezca un teléfono
-Window.size = (360, 640)
+# Si abrimos la app en una computadora, simulamos tamaño de celular; en Android ocupa toda la pantalla automáticamente
+if platform not in ["android", "ios"]:
+    Window.size = (360, 740)
 
 
+# Diccionario que relaciona los signos de suma, resta, multiplicación y división con su operación real
 OPERADORES_BINARIOS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -27,38 +33,48 @@ OPERADORES_BINARIOS = {
     ast.Div: operator.truediv,
 }
 
+# Diccionario para manejar números positivos o negativos al inicio (como -5 + 3)
 OPERADORES_UNITARIOS = {
     ast.UAdd: operator.pos,
     ast.USub: operator.neg,
 }
 
 
+# Función segura para calcular las cuentas sin permitir código peligroso
 def evaluar_expresion(expresion):
-    """Evalua una expresion aritmetica sin ejecutar codigo arbitrario."""
+    # Si alguien escribe una operación extremadamente larga, detenemos el cálculo
     if len(expresion) > 200:
         raise ValueError("Expresion demasiado larga")
 
+    # Convertimos el texto de la pantalla en una estructura matemática ordenada
     arbol = ast.parse(expresion, mode="eval")
 
+    # Revisamos pieza por pieza la operación para resolverla paso a paso
     def evaluar(nodo):
+        # Si es la operación completa, entramos a revisar su contenido
         if isinstance(nodo, ast.Expression):
             return evaluar(nodo.body)
+        # Si la pieza es un número, verificamos que sea un número real y lo devolvemos
         if isinstance(nodo, ast.Constant):
             if isinstance(nodo.value, (int, float)) and not isinstance(nodo.value, bool):
                 return nodo.value
             raise ValueError("Solo se permiten numeros")
+        # Si es una cuenta entre dos números (ej. 4 + 5), resolvemos cada lado y aplicamos el signo
         if isinstance(nodo, ast.BinOp) and type(nodo.op) in OPERADORES_BINARIOS:
             izquierda = evaluar(nodo.left)
             derecha = evaluar(nodo.right)
             return OPERADORES_BINARIOS[type(nodo.op)](izquierda, derecha)
+        # Si es un signo delante de un número (ej. -8), le aplicamos ese signo
         if isinstance(nodo, ast.UnaryOp) and type(nodo.op) in OPERADORES_UNITARIOS:
             return OPERADORES_UNITARIOS[type(nodo.op)](evaluar(nodo.operand))
+        # Si aparece cualquier símbolo raro que no sea matemática básica, lanzamos un error
         raise ValueError("Expresion no permitida")
 
+    # Devolvemos el resultado final ya calculado
     return evaluar(arbol)
 
 
-# Creamos la estructura principal de nuestra calculadora
+# Creamos la estructura principal de nuestra calculadora que llenará toda la pantalla
 class CalculadoraConHistorial(BoxLayout):
 
     # Esta función se ejecuta automáticamente apenas abre la aplicación
@@ -67,19 +83,19 @@ class CalculadoraConHistorial(BoxLayout):
         super().__init__(**kwargs)
         # Ordenamos todo lo que pongamos adentro de arriba hacia abajo (vertical)
         self.orientation = "vertical"
-        # Dejamos un pequeño margen alrededor de los bordes de la ventana
-        self.padding = 10
-        # Dejamos un espacio de separación entre cada sección
-        self.spacing = 10
+        # Dejamos un margen alrededor adaptado a la pantalla del teléfono usando dp
+        self.padding = dp(12)
+        # Dejamos una separación adaptada entre cada sección usando dp
+        self.spacing = dp(10)
 
         # --- SECCIÓN 1: EL HISTORIAL ---
-        # Creamos la caja deslizable donde irá el historial de cuentas pasadas
-        self.caja_deslizable = ScrollView(size_hint=(1, 0.25))
+        # Creamos la caja deslizable que ocupará el 28% superior de la pantalla del celular
+        self.caja_deslizable = ScrollView(size_hint=(1, 0.28))
 
         # Creamos el texto donde se irán anotando las cuentas viejas
         self.texto_historial = Label(
             text="Historial:\n",  # Texto inicial
-            font_size=16,  # Tamaño de la letra
+            font_size=sp(18),  # Tamaño de letra adaptable a pantallas de celular (sp)
             color=(0.7, 0.7, 0.7, 1),  # Color gris claro para las letras
             size_hint_y=None,  # Permitimos que crezca hacia abajo sin límite
             halign="right",  # Alineamos el texto a la derecha
@@ -101,11 +117,11 @@ class CalculadoraConHistorial(BoxLayout):
         self.add_widget(self.caja_deslizable)
 
         # --- SECCIÓN 2: LA PANTALLA PRINCIPAL ---
-        # Creamos la pantalla donde se ven los números que vamos escribiendo
+        # Creamos la pantalla donde se ven los números ocupando el 14% de la altura
         self.pantalla = Label(
             text="0",  # Empieza mostrando un cero
-            font_size=45,  # Letra bien grande para ver claro
-            size_hint=(1, 0.15),  # Ocupa el 15% de la altura total
+            font_size=sp(48),  # Letra grande y adaptable para pantallas de celular
+            size_hint=(1, 0.14),  # Ocupa el 14% de la altura total del teléfono
             halign="right",  # Números pegados a la derecha
             valign="middle",  # Centrados verticalmente
         )
@@ -117,8 +133,8 @@ class CalculadoraConHistorial(BoxLayout):
         self.add_widget(self.pantalla)
 
         # --- SECCIÓN 3: LOS BOTONES ---
-        # Creamos una cuadrícula de 4 columnas para acomodar los botones
-        cuadricula_botones = GridLayout(cols=4, spacing=8, size_hint=(1, 0.6))
+        # Creamos una cuadrícula de 4 columnas que ocupa el 58% inferior de la pantalla
+        cuadricula_botones = GridLayout(cols=4, spacing=dp(8), size_hint=(1, 0.58))
 
         # Escribimos la lista de todos los botones en el orden en que queremos verlos
         lista_botones = [
@@ -140,15 +156,15 @@ class CalculadoraConHistorial(BoxLayout):
             "=",
             "0",
             ".",
-            "Limpiar Hist.",
+            "Limpiar",
         ]
 
         # Recorremos la lista botón por botón para fabricarlos y ponerlos en pantalla
         for simbolo in lista_botones:
-            # Creamos un botón nuevo con el texto correspondiente
+            # Creamos un botón nuevo con letra adaptable al celular
             boton = Button(
                 text=simbolo,  # Lo que dice el botón
-                font_size=22,  # Tamaño de la letra del botón
+                font_size=sp(22),  # Tamaño de letra cómodo para tocar con el dedo en Android
                 background_normal="",  # Quitamos el estilo gris por defecto de Kivy
                 background_color=self.elegir_color(
                     simbolo
@@ -168,7 +184,7 @@ class CalculadoraConHistorial(BoxLayout):
         if simbolo == "=":
             return (0.2, 0.7, 0.3, 1)
         # Si son botones de borrar o limpiar, los pintamos de rojo suave
-        elif simbolo in ["C", "Borrar", "Limpiar Hist."]:
+        elif simbolo in ["C", "Borrar", "Limpiar"]:
             return (0.8, 0.3, 0.3, 1)
         # Si son signos matemáticos, los pintamos de naranja
         elif simbolo in ["/", "*", "-", "+"]:
@@ -188,8 +204,8 @@ class CalculadoraConHistorial(BoxLayout):
         if tecla == "C":
             self.pantalla.text = "0"
 
-        # Si presionaste "Limpiar Hist.", borramos todo el historial guardado
-        elif tecla == "Limpiar Hist.":
+        # Si presionaste "Limpiar", borramos todo el historial guardado
+        elif tecla == "Limpiar":
             self.texto_historial.text = "Historial:\n"
 
         # Si presionaste "Borrar", quitamos el último número o signo escrito
@@ -204,14 +220,18 @@ class CalculadoraConHistorial(BoxLayout):
         # Si presionaste "=", hacemos el cálculo matemático
         elif tecla == "=":
             try:
+                # Calculamos el resultado usando nuestra función segura
                 resultado_numero = evaluar_expresion(texto_actual)
+                # Si el resultado termina en .0 (ejemplo: 8.0), lo dejamos como número entero (8)
                 if isinstance(resultado_numero, float) and resultado_numero.is_integer():
                     resultado_numero = int(resultado_numero)
+                # Convertimos el número final a texto para poder mostrarlo
                 resultado = str(resultado_numero)
                 # Anotamos la operación y su resultado en la sección del historial
                 self.texto_historial.text += f"{texto_actual} = {resultado}\n"
                 # Mostramos el resultado final en la pantalla grande
                 self.pantalla.text = resultado
+            # Si hubo algún error (como dividir entre cero o dejar un signo suelto), mostramos "Error"
             except (ArithmeticError, RecursionError, SyntaxError, ValueError, TypeError):
                 self.pantalla.text = "Error"
 
@@ -222,20 +242,22 @@ class CalculadoraConHistorial(BoxLayout):
                 # Evitamos que empiece con un signo de multiplicar o dividir
                 if tecla not in ["/", "*"]:
                     self.pantalla.text = tecla
-            # Si ya había números escritos, simplemente pegamos el nuevo al final
+            # Si ya había números escritos, revisamos antes de pegar el nuevo
             else:
+                # Evitamos escribir dos signos o puntos seguidos (como "5++" o "3..")
                 if tecla in ["+", "-", "*", "/", "."]:
                     if texto_actual[-1] in ["+", "-", "*", "/", "."]:
                         return
+                # Pegamos el nuevo número o signo al final de lo que ya estaba escrito
                 self.pantalla.text += tecla
 
 
 # Creamos la aplicación final que envolverá nuestra calculadora
 class MiAppCalculadora(App):
 
-    # Esta función construye la ventana final
+    # Esta función construye la ventana final en pantalla completa en Android
     def build(self):
-        # Le ponemos un título a la barra superior de la ventana
+        # Le ponemos un título a la aplicación
         self.title = "Calculadora con Historial"
         # Devolvemos nuestra calculadora lista para usarse
         return CalculadoraConHistorial()
