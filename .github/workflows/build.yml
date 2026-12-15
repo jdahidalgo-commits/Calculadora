@@ -1,54 +1,77 @@
-name: CI
+name: Build Android APK
+
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 120
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Descargar el código
+        uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Verificar archivos del proyecto
+        run: |
+          echo "Archivos en la raiz:"
+          ls -la
+          test -f buildozer.spec || (echo "ERROR: falta buildozer.spec en la raiz" && exit 1)
+          test -f main.py || (echo "ERROR: falta main.py en la raiz" && exit 1)
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11.9"
+          python-version: "3.10"
 
-      - name: Get Date
-        id: get-date
+      - name: Instalar dependencias del sistema
         run: |
-          echo "date=$(/bin/date -u "+%Y%m%d")" >> $GITHUB_OUTPUT
-        shell: bash
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake \
+            libffi-dev libssl-dev build-essential ccache
 
-      - name: Cache Buildozer global directory
+      - name: Instalar Buildozer
+        run: |
+          python -m pip install --upgrade pip wheel
+          pip install buildozer "cython<3.1"
+
+      - name: Cache de Buildozer
         uses: actions/cache@v4
         with:
-          path: .buildozer_global
-          key: buildozer-global-v3-${{ hashFiles('buildozer.spec') }}
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
 
-      - name: Cache Buildozer directory
-        uses: actions/cache@v4
-        with:
-          path: .buildozer
-          key: v6-${{ runner.os }}-${{ steps.get-date.outputs.date }}-${{ hashFiles('buildozer.spec') }}
+      # Primera pasada: descarga el SDK y el NDK. Puede fallar al buscar aidl, es normal.
+      - name: Preparar SDK de Android
+        run: buildozer -v android debug || true
 
-      - name: Pre-install Android build-tools
+      # Instala a mano las herramientas estables que Buildozer no pudo instalar
+      - name: Instalar build-tools 34.0.0
         run: |
-          mkdir -p /home/runner/.buildozer/android/platform
-          cp -r /usr/local/lib/android/sdk /home/runner/.buildozer/android/platform/android-sdk
-          ln -s /home/runner/.buildozer/android/platform/android-sdk/cmdline-tools/latest /home/runner/.buildozer/android/platform/android-sdk/tools
-          (yes || true) | /home/runner/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager --sdk_root=/home/runner/.buildozer/android/platform/android-sdk "build-tools;34.0.0" "platforms;android-34"
-        shell: bash
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          SDKMANAGER=$(find "$SDK" -name sdkmanager -type f | head -n 1)
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK" "build-tools;34.0.0" "platforms;android-33" "platform-tools"
+          ls "$SDK/build-tools"
 
-      - name: Build with Buildozer
-        uses: digreatbrian/buildozer-action@v1
-        id: buildozer
-        with:
-          buildozer-cmd: buildozer android debug
+      - name: Compilar APK
+        run: buildozer -v android debug
 
-      - name: Upload artifacts
+      - name: Subir el APK
         uses: actions/upload-artifact@v4
         with:
-          name: package
+          name: calculadora-apk
           path: bin/*.apk
+          if-no-files-found: error
